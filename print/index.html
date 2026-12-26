@@ -24,7 +24,7 @@ h1{font-size:22px;font-weight:900;margin:0;line-height:1.1}
 #tip{font-size:14px;margin:6px 0 0;text-align:center;min-height:21px}
 </style>
 <main>
-<header><h1>SRM 拍印機 <small style="font-size:13px;font-weight:400">v2</small></h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
+<header><h1>SRM 拍印機 <small style="font-size:13px;font-weight:400">v4</small></h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
 <div class="stage"><canvas id="cv" width="384" height="600" role="img" aria-label="列印預覽"></canvas></div>
 <p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
 <style>
@@ -200,15 +200,17 @@ cv.addEventListener('pointermove',e=>{const l=pt.get(e.pointerId);if(!l)return;c
   draw()});
 for(const v of ['pointerup','pointercancel'])cv.addEventListener(v,e=>{pt.delete(e.pointerId);pd=0});
 
-/* ---- printer: MX06-family protocol (C15). Protocol notes from toy-cam-pro and cataclysm, both MIT ---- */
+/* ---- printer: 0x5178 protocol (C15 sold as MX06 or X6h). Protocol notes from toy-cam-pro and cataclysm, both MIT ---- */
 const BT={dev:null,tx:null,paused:false,err:null,busy:false,v5x:false};
 const crc=p=>{let c=0;for(const v of p){c^=v;for(let i=0;i<8;i++)c=c&128?(c<<1^7)&255:c<<1}return c};
 const pk=(cmd,p)=>[0x51,0x78,cmd,0,p.length&255,p.length>>8,...p,crc(p),0xff];
 function job(d,h){
   const o=[],add=(c,...p)=>o.push(...pk(c,p));
-  add(0xf2,1,180);add(0xa3,0);add(0xa4,0x33);add(0xa6,0xaa,0x55,0x17,0x38,0x44,0x5f,0x5f,0x5f,0x44,0x38,0x2c);add(0xaf,0x10,0x27);add(0xbe,0);add(0xbd,10);
+  const tiny=/^(X[2567]h|X10[013]|SC0|GB0|GT0|LY0|DY03)/i.test(BT.dev?.name||''); /* Tiny Print family: shorter setup */
+  if(!tiny){add(0xf2,1,180);add(0xa3,0)}add(0xa4,0x33);if(!tiny)add(0xa6,0xaa,0x55,0x17,0x38,0x44,0x5f,0x5f,0x5f,0x44,0x38,0x2c);
+  const en=tiny?9500:10000;add(0xaf,en&255,en>>8);add(0xbe,0);add(0xbd,10);
   for(let y=0;y<h+40;y++){const r=new Array(48).fill(0);if(y<h)for(let x=0;x<W;x++)if(d[(y*W+x)*4]<128)r[x>>3]|=1<<(x&7);add(0xa2,...r)}
-  add(0xbd,0x19);add(0xa1,0x30,0);add(0xa6,0xaa,0x55,0x17,0,0,0,0,0,0,0,0x17);add(0xa3,0);return new Uint8Array(o)}
+  add(0xbd,0x19);add(0xa1,0x30,0);if(tiny)add(0xa1,0x30,0);else add(0xa6,0xaa,0x55,0x17,0,0,0,0,0,0,0,0x17);add(0xa3,0);return new Uint8Array(o)}
 const zz=m=>new Promise(r=>setTimeout(r,m));
 function note(e){const v=e.target.value,b=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
   for(let i=0;i+6<b.length;i++){if(b[i]===0x22&&b[i+1]===0x21)BT.v5x=true;if(b[i]!==0x51||b[i+1]!==0x78)continue;const c=b[i+2],p=b[i+6];
@@ -218,11 +220,12 @@ function mark(on){$('conn').classList.toggle('on',on);$('connT').textContent=on?
 const U=x=>`0000${x}-0000-1000-8000-00805f9b34fb`,LOG=[];
 const log=m=>{LOG.push(m);if(LOG.length>60)LOG.shift()};
 const cap=(p,ms,n)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(Error(n+'逾時')),ms))]);
-async function open(all){
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+async function open(all=IOS){
   if(!navigator.bluetooth)throw Object.assign(Error(),{name:'NoBT'});
   const SV=['ae30','af30','ff00','ae3a'].map(U);
-  if(!BT.dev||all){log(all?'選裝置（全部）':'選裝置');
-    BT.dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:SV}:{filters:[{services:[SV[0]]},{services:[SV[1]]},...['MX','mx','C15','Mini','MINI','GB','GT','YT','Fun','FUN','Print','PRINT','BQ'].map(namePrefix=>({namePrefix}))],optionalServices:SV});
+  if(!BT.dev){log(all?'選裝置（全部）':'選裝置');
+    BT.dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:SV}:{filters:[{services:[SV[0]]},{services:[SV[1]]},...['X6','X5','X7','SC0','MX','mx','C15','Mini','MINI','GB','GT','YT','Fun','FUN','Print','PRINT','BQ'].map(namePrefix=>({namePrefix}))],optionalServices:SV});
     BT.dev.addEventListener('gattserverdisconnected',()=>{log('斷線');BT.tx=null;BT.paused=false;mark(false)})}
   log('名稱 '+(BT.dev.name||'無'));tip('連線中…');
   const g=await cap(BT.dev.gatt.connect(),15000,'連線');log('已連線，找服務');
@@ -239,7 +242,7 @@ function fail(e){
   if(e.name==='NoBT'||e.name==='SecurityError')return noBT();
   log('錯誤 '+(e.name||'')+' '+(e.message||e));const none=!BT.dev;
   try{BT.dev&&BT.dev.gatt.disconnect()}catch(x){}BT.dev=null;BT.tx=null;mark(false);tip('');
-  ask(none?'沒有選到印表機':'連不上印表機',(none?'<p>清單裡沒有 MX06 的話，按「顯示所有藍牙裝置」再找一次。</p>':'<p>把印表機關機再開，然後重試。</p>')+'<p id="em" style="font-size:13px;overflow-wrap:anywhere"></p>',[['顯示所有藍牙裝置',()=>open(true).catch(fail)],['再試一次',()=>open().catch(fail)],['改存成圖片',savePic],['關閉']]);$('em').textContent=diag()}
+  ask(none?'沒有選到印表機':'連不上印表機',(none?'<p>清單會列出附近所有藍牙裝置，請選 X6h 開頭的那個。整個清單都是空的，請到 iPhone 設定 → Bluefy，把藍牙打開。</p>':'<p>把印表機關機再開，然後重試。</p>')+'<p id="em" style="font-size:13px;overflow-wrap:anywhere"></p>',[['顯示所有藍牙裝置',()=>open(true).catch(fail)],['再試一次',()=>open().catch(fail)],['改存成圖片',savePic],['關閉']]);$('em').textContent=diag()}
 function noBT(){const own=!/claude/.test(location.hostname);ask('這裡連不到藍牙',`<p>iPhone 要用免費的 <b>Bluefy</b> 瀏覽器打開${own?'這個網址':'正式版網址'}，才能直接列印。</p><p>也可以先存成圖片，再用 FunPrint 印。</p>`,[['存成圖片',savePic],...(own?[['複製網址',()=>navigator.clipboard.writeText(location.href).then(()=>tip('網址已複製'),()=>tip('複製失敗，請手動複製網址'))]]:[]),['關閉']])}
 function ask(t,b,acts){$('dT').textContent=t;$('dB').innerHTML=b;$('dA').replaceChildren(...acts.map(([n,f])=>{const x=document.createElement('button');x.textContent=n;x.onclick=()=>{$('dlg').close();f&&f()};return x}));if(!$('dlg').open)$('dlg').showModal()}
 function savePic(){render(cur(),cx);ask('長按圖片就能儲存','<img id="outImg" alt="要列印的圖片">',[['關閉']]);$('outImg').src=cv.toDataURL('image/png')}
