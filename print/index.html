@@ -24,7 +24,7 @@ h1{font-size:22px;font-weight:900;margin:0;line-height:1.1}
 #tip{font-size:14px;margin:6px 0 0;text-align:center;min-height:21px}
 </style>
 <main>
-<header><h1>SRM 拍印機 <small style="font-size:13px;font-weight:400">v4</small></h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
+<header><h1>SRM 拍印機 <small style="font-size:13px;font-weight:400">v5</small></h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
 <div class="stage"><canvas id="cv" width="384" height="600" role="img" aria-label="列印預覽"></canvas></div>
 <p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
 <style>
@@ -219,6 +219,7 @@ async function put(b){const t=BT.tx;if(!t)throw Error('印表機斷線了');b=b.
 function mark(on){$('conn').classList.toggle('on',on);$('connT').textContent=on?(BT.dev?.name||'已連線'):'連線印表機'}
 const U=x=>`0000${x}-0000-1000-8000-00805f9b34fb`,LOG=[];
 const log=m=>{LOG.push(m);if(LOG.length>60)LOG.shift()};
+const sid=u=>{u=String(u).toLowerCase().replace(/^0x/,'');return u.length>8?u.slice(4,8):u.replace(/^0+(?=.{4})/,'')};
 const cap=(p,ms,n)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(Error(n+'逾時')),ms))]);
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
 async function open(all=IOS){
@@ -232,8 +233,9 @@ async function open(all=IOS){
   let s=null;for(const u of SV){try{s=await cap(g.getPrimaryService(u),6000,'找服務');log('服務 '+u.slice(4,8));break}catch(e){log(u.slice(4,8)+' 沒有')}}
   let list=[];if(s)list=await cap(s.getCharacteristics(),6000,'讀取通道');
   else for(const v of await cap(g.getPrimaryServices(),8000,'列出服務')){log('服務 '+v.uuid);list.push(...await v.getCharacteristics())}
-  for(const c of list)log('通道 '+c.uuid.slice(4,8)+' '+['write','writeWithoutResponse','notify'].filter(k=>c.properties[k]).join('/'));
-  const f=k=>list.find(c=>c.uuid.toLowerCase().slice(4,8)===k),tx=f('ae01'),rx=f('ae02');
+  for(const c of list)log('通道 '+sid(c.uuid)+' '+['write','writeWithoutResponse','notify'].filter(k=>c.properties[k]).join('/'));
+  const f=async(k,p)=>{let c=list.find(c=>sid(c.uuid)===k);if(!c&&s)try{c=await cap(s.getCharacteristic(U(k)),4000,'通道')}catch(e){}return c||list.find(c=>c.properties[p])};
+  const tx=await f('ae01','writeWithoutResponse'),rx=await f('ae02','notify');
   if(!tx)throw Error('連上了，但找不到這款印表機的列印通道');
   if(rx)try{rx.addEventListener('characteristicvaluechanged',note);await cap(rx.startNotifications(),5000,'開通知')}catch(e){log('通知失敗 '+e.message)}
   BT.tx=tx;BT.err=null;await put(new Uint8Array(pk(0xa3,[0])));await zz(300);mark(true);log('完成');tip('已連上 '+(BT.dev.name||'印表機'))}
