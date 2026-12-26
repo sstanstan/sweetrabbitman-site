@@ -24,7 +24,7 @@ h1{font-size:22px;font-weight:900;margin:0;line-height:1.1}
 #tip{font-size:14px;margin:6px 0 0;text-align:center;min-height:21px}
 </style>
 <main>
-<header><h1>SRM 拍印機</h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
+<header><h1>SRM 拍印機 <small style="font-size:13px;font-weight:400">v2</small></h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
 <div class="stage"><canvas id="cv" width="384" height="600" role="img" aria-label="列印預覽"></canvas></div>
 <p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
 <style>
@@ -213,20 +213,33 @@ const zz=m=>new Promise(r=>setTimeout(r,m));
 function note(e){const v=e.target.value,b=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
   for(let i=0;i+6<b.length;i++){if(b[i]===0x22&&b[i+1]===0x21)BT.v5x=true;if(b[i]!==0x51||b[i+1]!==0x78)continue;const c=b[i+2],p=b[i+6];
     if(c===0xae)BT.paused=p===0x10;if(c===0xa3)BT.err={1:'沒有紙了，或紙沒裝好',9:'沒有紙了，或紙沒裝好',4:'印表機太熱，休息一下再印',8:'印表機快沒電了'}[p]||null}}
-async function put(b){const t=BT.tx;if(!t)throw Error('印表機斷線了');if(t.properties.writeWithoutResponse&&t.writeValueWithoutResponse)await t.writeValueWithoutResponse(b);else if(t.writeValueWithResponse)await t.writeValueWithResponse(b);else await t.writeValue(b)}
+async function put(b){const t=BT.tx;if(!t)throw Error('印表機斷線了');b=b.slice();if(t.properties.writeWithoutResponse&&t.writeValueWithoutResponse)await t.writeValueWithoutResponse(b);else if(t.writeValueWithResponse)await t.writeValueWithResponse(b);else await t.writeValue(b)}
 function mark(on){$('conn').classList.toggle('on',on);$('connT').textContent=on?(BT.dev?.name||'已連線'):'連線印表機'}
+const U=x=>`0000${x}-0000-1000-8000-00805f9b34fb`,LOG=[];
+const log=m=>{LOG.push(m);if(LOG.length>60)LOG.shift()};
+const cap=(p,ms,n)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(Error(n+'逾時')),ms))]);
 async function open(all){
   if(!navigator.bluetooth)throw Object.assign(Error(),{name:'NoBT'});
-  const SV=[0xae30,0xaf30];
-  if(!BT.dev||all){BT.dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:SV}:{filters:[...SV.map(s=>({services:[s]})),...['MX','C15','Mini','MINI','GB','GT','YT'].map(namePrefix=>({namePrefix}))],optionalServices:SV});
-    BT.dev.addEventListener('gattserverdisconnected',()=>{BT.tx=null;BT.paused=false;mark(false)})}
-  tip('連線中…');const g=await BT.dev.gatt.connect();let s;try{s=await g.getPrimaryService(SV[0])}catch(e){s=await g.getPrimaryService(SV[1])}
-  const tx=await s.getCharacteristic(0xae01),rx=await s.getCharacteristic(0xae02);rx.addEventListener('characteristicvaluechanged',note);await rx.startNotifications();
-  BT.tx=tx;BT.err=null;await put(new Uint8Array(pk(0xa3,[0])));await zz(300);mark(true);tip('已連上 '+(BT.dev.name||'印表機'))}
+  const SV=['ae30','af30','ff00','ae3a'].map(U);
+  if(!BT.dev||all){log(all?'選裝置（全部）':'選裝置');
+    BT.dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:SV}:{filters:[{services:[SV[0]]},{services:[SV[1]]},...['MX','mx','C15','Mini','MINI','GB','GT','YT','Fun','FUN','Print','PRINT','BQ'].map(namePrefix=>({namePrefix}))],optionalServices:SV});
+    BT.dev.addEventListener('gattserverdisconnected',()=>{log('斷線');BT.tx=null;BT.paused=false;mark(false)})}
+  log('名稱 '+(BT.dev.name||'無'));tip('連線中…');
+  const g=await cap(BT.dev.gatt.connect(),15000,'連線');log('已連線，找服務');
+  let s=null;for(const u of SV){try{s=await cap(g.getPrimaryService(u),6000,'找服務');log('服務 '+u.slice(4,8));break}catch(e){log(u.slice(4,8)+' 沒有')}}
+  let list=[];if(s)list=await cap(s.getCharacteristics(),6000,'讀取通道');
+  else for(const v of await cap(g.getPrimaryServices(),8000,'列出服務')){log('服務 '+v.uuid);list.push(...await v.getCharacteristics())}
+  for(const c of list)log('通道 '+c.uuid.slice(4,8)+' '+['write','writeWithoutResponse','notify'].filter(k=>c.properties[k]).join('/'));
+  const f=k=>list.find(c=>c.uuid.toLowerCase().slice(4,8)===k),tx=f('ae01'),rx=f('ae02');
+  if(!tx)throw Error('連上了，但找不到這款印表機的列印通道');
+  if(rx)try{rx.addEventListener('characteristicvaluechanged',note);await cap(rx.startNotifications(),5000,'開通知')}catch(e){log('通知失敗 '+e.message)}
+  BT.tx=tx;BT.err=null;await put(new Uint8Array(pk(0xa3,[0])));await zz(300);mark(true);log('完成');tip('已連上 '+(BT.dev.name||'印表機'))}
+const diag=()=>'紀錄：'+(LOG.slice(-14).join(' → ')||'無');
 function fail(e){
   if(e.name==='NoBT'||e.name==='SecurityError')return noBT();
-  if(e.name==='NotFoundError'||/cancel/i.test(e.message||'')){return ask('沒有選到印表機','<p>確認印表機已開機，而且 FunPrint 已完全關掉，它一次只能連一台。</p>',[['顯示所有藍牙裝置',()=>open(true).catch(fail)],['關閉']])}
-  BT.dev=null;BT.tx=null;mark(false);tip('');ask('連不上印表機','<p>關掉印表機再開一次，並完全關掉 FunPrint，然後重試。</p><p id="em"></p>',[['再試一次',()=>open().catch(fail)],['改存成圖片',savePic],['關閉']]);$('em').textContent='錯誤訊息：'+(e.message||e.name)}
+  log('錯誤 '+(e.name||'')+' '+(e.message||e));const none=!BT.dev;
+  try{BT.dev&&BT.dev.gatt.disconnect()}catch(x){}BT.dev=null;BT.tx=null;mark(false);tip('');
+  ask(none?'沒有選到印表機':'連不上印表機',(none?'<p>清單裡沒有 MX06 的話，按「顯示所有藍牙裝置」再找一次。</p>':'<p>把印表機關機再開，然後重試。</p>')+'<p id="em" style="font-size:13px;overflow-wrap:anywhere"></p>',[['顯示所有藍牙裝置',()=>open(true).catch(fail)],['再試一次',()=>open().catch(fail)],['改存成圖片',savePic],['關閉']]);$('em').textContent=diag()}
 function noBT(){const own=!/claude/.test(location.hostname);ask('這裡連不到藍牙',`<p>iPhone 要用免費的 <b>Bluefy</b> 瀏覽器打開${own?'這個網址':'正式版網址'}，才能直接列印。</p><p>也可以先存成圖片，再用 FunPrint 印。</p>`,[['存成圖片',savePic],...(own?[['複製網址',()=>navigator.clipboard.writeText(location.href).then(()=>tip('網址已複製'),()=>tip('複製失敗，請手動複製網址'))]]:[]),['關閉']])}
 function ask(t,b,acts){$('dT').textContent=t;$('dB').innerHTML=b;$('dA').replaceChildren(...acts.map(([n,f])=>{const x=document.createElement('button');x.textContent=n;x.onclick=()=>{$('dlg').close();f&&f()};return x}));if(!$('dlg').open)$('dlg').showModal()}
 function savePic(){render(cur(),cx);ask('長按圖片就能儲存','<img id="outImg" alt="要列印的圖片">',[['關閉']]);$('outImg').src=cv.toDataURL('image/png')}
