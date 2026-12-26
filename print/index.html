@@ -24,9 +24,10 @@ h1{font-size:22px;font-weight:900;margin:0;line-height:1.1}
 #tip{font-size:14px;margin:6px 0 0;text-align:center;min-height:21px}
 </style>
 <main>
-<header><h1>SRM 拍印機 <small style="font-size:13px;font-weight:400">v5</small></h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
+<header><h1>SRM 拍印機 <small style="font-size:13px;font-weight:400">v6</small></h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
 <div class="stage"><canvas id="cv" width="384" height="600" role="img" aria-label="列印預覽"></canvas></div>
 <p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
+<div style="text-align:center"><button id="clr" hidden>清除照片</button></div>
 <style>
 h2{font-size:16px;font-weight:900;margin:12px 0 6px}
 .row{display:flex;gap:10px;overflow-x:auto;padding:3px 16px 8px;margin:0 -16px;scrollbar-width:none}.row::-webkit-scrollbar{display:none}
@@ -59,6 +60,7 @@ dialog::backdrop{background:#17202acc}dialog h2{margin:0 0 8px;font-size:20px}di
 <label class="s"><span>亮度</span><input id="bri" type="range" min="-100" max="100" value="0"></label>
 <label class="s"><span>對比</span><input id="con" type="range" min="-60" max="100" value="15"></label>
 <label class="s"><span>縮放</span><input id="zoom" type="range" min="100" max="400" value="100"></label>
+<label style="display:flex;align-items:center;gap:10px;min-height:44px"><input id="slow" type="checkbox" style="width:22px;height:22px;accent-color:var(--red)"><span>慢速列印（照片印出來變扁時打開）</span></label>
 <label class="s" id="txtRow"><span>印一句話</span><input id="txt" type="text" maxlength="24" placeholder="可以留空"></label>
 </div>
 <button id="save" style="width:100%;margin-top:12px">存成圖片</button>
@@ -167,7 +169,7 @@ function render(f,c){
   c.putImageData(all,0,0);return p}
 let q=0,tq=0;
 function draw(th=1){cancelAnimationFrame(q);q=requestAnimationFrame(()=>{win=render(cur(),cx)});if(th){clearTimeout(tq);tq=setTimeout(thumbs,250)}}
-function thumbs(){const c=mk(1,1).getContext('2d',{willReadFrequently:true});for(const f of FR){render(f,c);const t=document.querySelector(`[data-f=${f.id}] canvas`),g=t.getContext('2d');t.height=176;t.width=Math.round(176*W/c.canvas.height);g.imageSmoothingQuality='high';g.drawImage(c.canvas,0,0,t.width,t.height)}render(cur(),cx)}
+function thumbs(){const v={...view},c=mk(1,1).getContext('2d',{willReadFrequently:true});for(const f of FR){Object.assign(view,v);render(f,c);const t=document.querySelector(`[data-f=${f.id}] canvas`),g=t.getContext('2d');t.height=176;t.width=Math.round(176*W/c.canvas.height);g.imageSmoothingQuality='high';g.drawImage(c.canvas,0,0,t.width,t.height)}Object.assign(view,v);render(cur(),cx)}
 
 /* ---- controls ---- */
 $('frames').innerHTML=FR.map(f=>`<button class="fr" data-f="${f.id}"><canvas></canvas><span>${f.n}</span></button>`).join('');
@@ -178,11 +180,14 @@ function sync(){for(const [a,k] of [['f','frame'],['b','bun'],['s','sty']])docum
 document.addEventListener('click',e=>{const t=e.target.closest('[data-f],[data-b],[data-s]');if(!t)return;const d=t.dataset;
   if(d.f)S.frame=d.f;if(d.b)S.bun=d.b;if(d.s)S.sty=d.s;keep();sync();draw(!d.f)});
 for(const k of ['bri','con','txt']){$(k).value=S[k];$(k).addEventListener('input',e=>{S[k]=k==='txt'?e.target.value:+e.target.value;keep();draw()})}
+$('slow').checked=!!S.slow;$('slow').addEventListener('change',e=>{S.slow=e.target.checked;keep()});
 $('zoom').addEventListener('input',e=>{view.z=e.target.value/100;draw()});
 const load=u=>new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=j;i.src=u});
+let old=null;const clrSync=()=>{$('clr').hidden=!photo&&!old;$('clr').textContent=photo?'清除照片':'復原照片'};
+$('clr').onclick=()=>{if(photo){old={photo,view:{...view}};photo=null;view={z:1,x:0,y:0};tip('照片清掉了，按「拍照」再拍一張')}else if(old){photo=old.photo;view=old.view;old=null;tip('照片回來了')}$('zoom').value=view.z*100;clrSync();draw()};
 async function pick(e){const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);
   try{const i=await load(u),k=Math.min(1,1400/Math.max(i.naturalWidth,i.naturalHeight)),c=mk(Math.round(i.naturalWidth*k),Math.round(i.naturalHeight*k));c.getContext('2d').drawImage(i,0,0,c.width,c.height);
-    photo=c;view={z:1,x:0,y:0};$('zoom').value=100;tip('拖動照片可以調整位置，兩指可以縮放');draw();scrollTo({top:0})}catch(x){tip('這張照片打不開，換一張試試')}finally{URL.revokeObjectURL(u)}}
+    photo=c;old=null;clrSync();view={z:1,x:0,y:0};$('zoom').value=100;tip('拖動照片可以調整位置，兩指可以縮放');draw();scrollTo({top:0})}catch(x){tip('這張照片打不開，換一張試試')}finally{URL.revokeObjectURL(u)}}
 $('cam').addEventListener('change',pick);$('lib').addEventListener('change',pick);
 const tip=s=>$('tip').textContent=s;
 function useOwn(i){const h=Math.min(3000,Math.round(i.naturalHeight*W/i.naturalWidth)),c=mk(W,h),g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=i.naturalWidth!==W;g.drawImage(i,0,0,W,h);
@@ -221,15 +226,19 @@ const U=x=>`0000${x}-0000-1000-8000-00805f9b34fb`,LOG=[];
 const log=m=>{LOG.push(m);if(LOG.length>60)LOG.shift()};
 const sid=u=>{u=String(u).toLowerCase().replace(/^0x/,'');return u.length>8?u.slice(4,8):u.replace(/^0+(?=.{4})/,'')};
 const cap=(p,ms,n)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(Error(n+'逾時')),ms))]);
-const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
-async function open(all=IOS){
+const mine=()=>{try{return localStorage.getItem(KEY+'-printer')}catch(e){return null}};
+async function open(all){
   if(!navigator.bluetooth)throw Object.assign(Error(),{name:'NoBT'});
   const SV=['ae30','af30','ff00','ae3a'].map(U);
+  const watch=d=>{BT.dev=d;d.addEventListener('gattserverdisconnected',()=>{log('斷線');BT.tx=null;BT.paused=false;mark(false)})};
+  let g=null;
+  if(!BT.dev&&!all&&mine()&&navigator.bluetooth.getDevices)try{ /* go straight back to the printer used last time */
+    const d=(await cap(navigator.bluetooth.getDevices(),2000,'記住的裝置')).find(d=>d.name===mine());
+    if(d){tip('連線中…');g=await cap(d.gatt.connect(),6000,'直接連線');watch(d);log('直接連回')}}catch(e){log(e.message)}
   if(!BT.dev){log(all?'選裝置（全部）':'選裝置');
-    BT.dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:SV}:{filters:[{services:[SV[0]]},{services:[SV[1]]},...['X6','X5','X7','SC0','MX','mx','C15','Mini','MINI','GB','GT','YT','Fun','FUN','Print','PRINT','BQ'].map(namePrefix=>({namePrefix}))],optionalServices:SV});
-    BT.dev.addEventListener('gattserverdisconnected',()=>{log('斷線');BT.tx=null;BT.paused=false;mark(false)})}
+    watch(await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:SV}:{filters:mine()?[{name:mine()}]:[{namePrefix:'X6h'}],optionalServices:SV}))}
   log('名稱 '+(BT.dev.name||'無'));tip('連線中…');
-  const g=await cap(BT.dev.gatt.connect(),15000,'連線');log('已連線，找服務');
+  g=g||await cap(BT.dev.gatt.connect(),15000,'連線');log('已連線，找服務');
   let s=null;for(const u of SV){try{s=await cap(g.getPrimaryService(u),6000,'找服務');log('服務 '+u.slice(4,8));break}catch(e){log(u.slice(4,8)+' 沒有')}}
   let list=[];if(s)list=await cap(s.getCharacteristics(),6000,'讀取通道');
   else for(const v of await cap(g.getPrimaryServices(),8000,'列出服務')){log('服務 '+v.uuid);list.push(...await v.getCharacteristics())}
@@ -238,13 +247,13 @@ async function open(all=IOS){
   const tx=await f('ae01','writeWithoutResponse'),rx=await f('ae02','notify');
   if(!tx)throw Error('連上了，但找不到這款印表機的列印通道');
   if(rx)try{rx.addEventListener('characteristicvaluechanged',note);await cap(rx.startNotifications(),5000,'開通知')}catch(e){log('通知失敗 '+e.message)}
-  BT.tx=tx;BT.err=null;await put(new Uint8Array(pk(0xa3,[0])));await zz(300);mark(true);log('完成');tip('已連上 '+(BT.dev.name||'印表機'))}
+  BT.tx=tx;BT.err=null;await put(new Uint8Array(pk(0xa3,[0])));await zz(300);mark(true);try{if(BT.dev.name)localStorage.setItem(KEY+'-printer',BT.dev.name)}catch(e){}log('完成');tip('已連上 '+(BT.dev.name||'印表機'))}
 const diag=()=>'紀錄：'+(LOG.slice(-14).join(' → ')||'無');
 function fail(e){
   if(e.name==='NoBT'||e.name==='SecurityError')return noBT();
   log('錯誤 '+(e.name||'')+' '+(e.message||e));const none=!BT.dev;
   try{BT.dev&&BT.dev.gatt.disconnect()}catch(x){}BT.dev=null;BT.tx=null;mark(false);tip('');
-  ask(none?'沒有選到印表機':'連不上印表機',(none?'<p>清單會列出附近所有藍牙裝置，請選 X6h 開頭的那個。整個清單都是空的，請到 iPhone 設定 → Bluefy，把藍牙打開。</p>':'<p>把印表機關機再開，然後重試。</p>')+'<p id="em" style="font-size:13px;overflow-wrap:anywhere"></p>',[['顯示所有藍牙裝置',()=>open(true).catch(fail)],['再試一次',()=>open().catch(fail)],['改存成圖片',savePic],['關閉']]);$('em').textContent=diag()}
+  ask(none?'沒有選到印表機':'連不上印表機',(none?'<p>確認印表機已開機。清單裡沒有出現的話，把印表機關機再開，或按「顯示所有藍牙裝置」。</p>':'<p>把印表機關機再開，然後重試。</p>')+'<p id="em" style="font-size:13px;overflow-wrap:anywhere"></p>',[['顯示所有藍牙裝置',()=>open(true).catch(fail)],['再試一次',()=>open().catch(fail)],['改存成圖片',savePic],['關閉']]);$('em').textContent=diag()}
 function noBT(){const own=!/claude/.test(location.hostname);ask('這裡連不到藍牙',`<p>iPhone 要用免費的 <b>Bluefy</b> 瀏覽器打開${own?'這個網址':'正式版網址'}，才能直接列印。</p><p>也可以先存成圖片，再用 FunPrint 印。</p>`,[['存成圖片',savePic],...(own?[['複製網址',()=>navigator.clipboard.writeText(location.href).then(()=>tip('網址已複製'),()=>tip('複製失敗，請手動複製網址'))]]:[]),['關閉']])}
 function ask(t,b,acts){$('dT').textContent=t;$('dB').innerHTML=b;$('dA').replaceChildren(...acts.map(([n,f])=>{const x=document.createElement('button');x.textContent=n;x.onclick=()=>{$('dlg').close();f&&f()};return x}));if(!$('dlg').open)$('dlg').showModal()}
 function savePic(){render(cur(),cx);ask('長按圖片就能儲存','<img id="outImg" alt="要列印的圖片">',[['關閉']]);$('outImg').src=cv.toDataURL('image/png')}
@@ -254,7 +263,9 @@ $('print').onclick=async()=>{if(BT.busy)return;BT.busy=true;const b=$('print');b
   try{if(!BT.tx)await open();if(BT.v5x)throw Error('這台 C15 用的是另一種晶片，請把這句話截圖給 Claude');BT.err=null;BT.paused=false;
     render(cur(),cx);const h=cv.height,data=job(cx.getImageData(0,0,W,h).data,h),n=112;
     for(let i=0;i<data.length;i+=n){for(let t=0;BT.paused;t+=30){if(t>20000)throw Error('印表機沒有回應');if(!BT.tx)throw Error('印表機斷線了');await zz(30)}
-      if(BT.err)throw Error(BT.err);await put(data.subarray(i,i+n));if(i%(n*20)===0)b.textContent=Math.round(i/data.length*100)+'%';await zz(8)}
+      if(BT.err)throw Error(BT.err);await put(data.subarray(i,i+n));if(i%(n*20)===0)b.textContent=Math.round(i/data.length*100)+'%';
+      let k=0;for(const v of data.subarray(i,i+n))for(let m=v;m;m&=m-1)k++; /* dark rows print slower, so send them slower or the printer drops lines */
+      await zz((10+50*Math.max(0,k/768-.12))*(S.slow?2.2:1))}
     await zz(600);if(BT.err)throw Error(BT.err);tip('印好了')}
   catch(e){if(BT.tx&&!/^(NoBT|SecurityError|NotFoundError)$/.test(e.name)){tip('');ask('沒有印完','<p id="em"></p>',[['知道了']]);$('em').textContent=e.message}else fail(e)}
   finally{BT.busy=false;b.disabled=false;b.textContent='列印'}};
