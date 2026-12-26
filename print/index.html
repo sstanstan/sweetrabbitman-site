@@ -30,7 +30,7 @@ header #tip{line-height:20px;margin:3px 0 7px;min-height:20px}
 #frames button{min-height:48px;border:0;justify-content:space-between;font-size:18px}
 </style>
 <main>
-<header><h1>SWEET RABBIT MAN X FOMO COFFEE</h1><p>SWEETS FOR MORE<small> v11</small></p><p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
+<header><h1>SWEET RABBIT MAN X FOMO COFFEE</h1><p>SWEETS FOR MORE<small> v14</small></p><p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
 <button id="conn"><span id="connN">印表機</span><span id="connT">按這裡連線</span></button></header>
 <style>
 #adj{display:flex;flex-direction:column;justify-content:space-between;gap:6px}
@@ -52,7 +52,7 @@ input[type=text]{font:inherit;width:100%;min-height:46px;border:2px solid var(--
 <label>縮放<input id="zoom" type="range" min="100" max="400" value="100"></label></div>
 </section>
 <section class="mid" id="mid" hidden>
-<div id="more"><label id="txtRow"><input id="txt" type="text" maxlength="24" placeholder="印一句話，可以留空" aria-label="印一句話"></label><button id="save">存成圖片</button></div>
+<div id="more"><label id="txtRow"><input id="txt" type="text" maxlength="24" placeholder="印一句話，可以留空" aria-label="印一句話"></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button id="roll">換單字</button><button id="save">存成圖片</button></div></div>
 </section>
 <style>
 .bar{position:sticky;bottom:0;background:#fff;margin-top:auto;padding:6px 0 calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px;z-index:2}
@@ -89,7 +89,7 @@ const box=(c,x,y,w,h,f='#000')=>{c.fillStyle=f;c.fillRect(x,y,w,h)};
 const line=(c,x,y,w,h,t)=>{box(c,x,y,w,t);box(c,x,y+h-t,w,t);box(c,x,y,t,h);box(c,x+w-t,y,t,h)};
 const text=(c,s,x,y,z=32,al='center',f='#000')=>{c.font=z+'px '+PX;c.textAlign=al;c.textBaseline='middle';c.fillStyle=f;c.fillText(s,x,y)};
 /* the pixel font has no bold: thicken by redrawing one dot over; small M and W stay thin or they fill in */
-const bold=(c,s,x,y,z)=>{const e=z>32?[[-1,0],[0,0],[-1,1],[0,1]]:[[-1,0],[0,0]];[...s].forEach((ch,i)=>{const r=x-(s.length-1-i)*z/2;(z<32&&'MW'.includes(ch)?[[0,0]]:e).forEach(([a,b])=>text(c,ch,r+a,y+b,z,'right'))})};
+const bold=(c,s,x,y,z)=> /* x = left edge */{const e=z>32?[[-1,0],[0,0],[-1,1],[0,1]]:[[-1,0],[0,0]];[...s].forEach((ch,i)=>{const r=x+i*z/2;('MW'.includes(ch)&&z<32||'NA'.includes(ch)&&z===24?[[0,0]]:e).forEach(([a,b])=>text(c,ch,r+1+a,y+b,z,'left'))})};
 const fit=(c,s,max,z)=>{do{c.font=z+'px '+PX;if(c.measureText(s).width<=max)break;z-=2}while(z>16);return z};
 const dash=(c,y)=>{for(let x=0;x<W;x+=16)box(c,x,y,10,3)};
 const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
@@ -97,17 +97,20 @@ const qr=(c,x,y,m)=>A.qr.forEach((r,j)=>[...r].forEach((v,i)=>{if(v==='1')box(c,
 const say=(c,y,z=28)=>{if(S.txt)text(c,S.txt,W/2,y,fit(c,S.txt,340,z))};
 
 /* ---- frames: h = paper length, p = photo window [x,y,w,h] ---- */
+/* 收據三行隨機單字：直接增減這份清單就可以，全大寫，一個詞最多 24 個字 */
+const WORDS=['LOVE','SWEETS','GOOD FEELING','COFFEE','SECOND CUP','EXTRA SUGAR','LAST BITE','GOOD MOOD','GOOD NEWS','DAY OFF','MINI BREAK','LONG WALK','SUNNY SEAT','WARM HANDS','LATE NIGHT','LITTLE SECRET','EYE CONTACT','BUTTERFLIES','CRUSH','FREE HUG','LUCKY DAY','NICE SWEATER','RABBIT','CHANGE OF MIND'];
+let words=[];const roll=()=>{const p=WORDS.filter(w=>!words.some(o=>o[0]===w));words=[0,1,2].map(()=>[p.splice(Math.random()*p.length|0,1)[0],'1'])};roll();
 const FR=[
-{id:'receipt',n:'收據',h:()=>S.txt?1110:1074,p:[16,258,352,352],draw(c){
-  [['FOMO',80,48],['COFFEE',127,48],['9TH ANNIVERSARY',166,16],['COLLECTION',186,16],['SWEETS FOR MORE',206,16]].forEach(([t,y,z])=>bold(c,t,182,y,z));
-  box(c,0,256,W,4);c.imageSmoothingEnabled=false;c.drawImage(who,199,1); /* sits on the top edge of the photo */
-  text(c,'SWEETS FOR MORE',W/2,640,32);text(c,today(),W/2,672,24);dash(c,692);
-  [['PHOTO','1'],['RABBIT','1'],['CHANGE OF MIND','0']].forEach((r,i)=>{text(c,r[0],20,718+i*30,24,'left');text(c,r[1],364,718+i*30,24,'right')});
+{id:'receipt',n:'收據',h:()=>S.txt?1110:1074,p:[16,260,352,352],draw(c){
+  [['FOMO',80,48],['COFFEE',127,48],['9TH ANNIVERSARY',166,16],['COLLECTION',186,16],['SWEETS FOR MORE',206,16]].forEach(([t,y,z])=>bold(c,t,34,y,z));
+  line(c,14,258,356,356,2);box(c,0,256,W,4);c.imageSmoothingEnabled=false;c.drawImage(who,199,1); /* sits on the top edge of the photo */
+  text(c,'SWEETS FOR MORE',W/2,640,32);text(c,today(),W/2,674,16);dash(c,692);
+  words.forEach((r,i)=>{text(c,r[0],20,718+i*30,24,'left');text(c,r[1],364,718+i*30,24,'right')});
   dash(c,800);text(c,'TOTAL',20,830,32,'left');text(c,'NO REFUND',364,830,32,'right');dash(c,852);
   let y=868;if(S.txt){say(c,880);y=904}
-  qr(c,(W-A.qr.length*5)/2,y,5);text(c,'@sweetrabbitman',W/2,y+166,24);text(c,'SOME ROMANTIC MOMENT',W/2,y+192,24)}},
-{id:'plain',n:'白邊',h:()=>S.txt?512:464,p:[12,12,360,400],draw(c){
-  line(c,8,8,368,408,4);text(c,'SRM X FOMO',12,442,32,'left');text(c,today().slice(0,10),372,442,24,'right');say(c,486)}}
+  qr(c,(W-A.qr.length*5)>>1,y,5);text(c,'@sweetrabbitman',W/2,y+162,16);bold(c,'SOME ROMANTIC MOMENT',72,y+190,24)}},
+{id:'plain',n:'白邊',h:()=>S.txt?566:518,p:[12,12,360,400],draw(c){
+  line(c,8,8,368,408,4);text(c,'SWEET RABBIT MAN',12,445,28,'left');text(c,'FOMO COFFEE',12,483,28,'left');text(c,today().slice(0,10),372,442,24,'right');say(c,536)}}
 ];
 const cur=()=>FR.find(f=>f.id===S.frame)||FR[0];
 
@@ -163,7 +166,7 @@ let old=null;const clrSync=()=>{$('clr').style.visibility=photo||old?'visible':'
 $('clr').onclick=()=>{if(photo){old={photo,view:{...view}};photo=null;view={z:1,x:0,y:0};tip('照片清掉了，按「拍照」再拍一張')}else if(old){photo=old.photo;view=old.view;old=null;tip('照片回來了')}$('zoom').value=view.z*100;clrSync();draw()};
 async function pick(e){const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);
   try{const i=await load(u),k=Math.min(1,1400/Math.max(i.naturalWidth,i.naturalHeight)),c=mk(Math.round(i.naturalWidth*k),Math.round(i.naturalHeight*k));c.getContext('2d').drawImage(i,0,0,c.width,c.height);
-    photo=c;old=null;clrSync();view={z:1,x:0,y:0};$('zoom').value=100;tip('用手指移動照片，兩指縮放');draw();scrollTo({top:0})}catch(x){tip('這張照片打不開，換一張試試')}finally{URL.revokeObjectURL(u)}}
+    photo=c;old=null;roll();clrSync();view={z:1,x:0,y:0};$('zoom').value=100;tip('用手指移動照片，兩指縮放');draw();scrollTo({top:0})}catch(x){tip('這張照片打不開，換一張試試')}finally{URL.revokeObjectURL(u)}}
 $('cam').addEventListener('change',pick);$('lib').addEventListener('change',pick);
 const tip=s=>$('tip').textContent=s;
 /* drag and pinch */
@@ -228,7 +231,7 @@ function fail(e){
 function noBT(){const own=!/claude/.test(location.hostname);ask('這裡連不到藍牙',`<p>iPhone 要用免費的 <b>Bluefy</b> 瀏覽器打開${own?'這個網址':'正式版網址'}，才能直接列印。</p><p>也可以先存成圖片，再用 FunPrint 印。</p>`,[['存成圖片',savePic],...(own?[['複製網址',()=>navigator.clipboard.writeText(location.href).then(()=>tip('網址已複製'),()=>tip('複製失敗，請手動複製網址'))]]:[]),['關閉']])}
 function ask(t,b,acts){$('dT').textContent=t;$('dB').innerHTML=b;$('dA').replaceChildren(...acts.map(([n,f])=>{const x=document.createElement('button');x.textContent=n;x.onclick=()=>{$('dlg').close();f&&f()};return x}));if(!$('dlg').open)$('dlg').showModal()}
 function savePic(){render(cur(),cx);ask('長按圖片就能儲存','<img id="outImg" alt="要列印的圖片">',[['關閉']]);$('outImg').src=cv.toDataURL('image/png')}
-$('save').onclick=savePic;
+$('save').onclick=savePic;$('roll').onclick=()=>{roll();draw()};
 $('conn').onclick=()=>{if(BT.tx)ask('已連上印表機','',[['中斷連線',()=>BT.dev.gatt.disconnect()],['關閉']]);else open().catch(fail)};
 $('print').onclick=async()=>{if(BT.busy)return;BT.busy=true;const b=$('print');b.disabled=true;
   try{if(!BT.tx)await open();if(BT.v5x)throw Error('這台印表機用的是不同的晶片，請把這句話截圖給 Claude');BT.err=null;BT.paused=false;
@@ -237,7 +240,7 @@ $('print').onclick=async()=>{if(BT.busy)return;BT.busy=true;const b=$('print');b
       if(BT.err)throw Error(BT.err);await put(data.subarray(i,i+n));if(i%(n*20)===0)$('pn').textContent=Math.round(i/data.length*100)+'%';
       let k=0;for(const v of data.subarray(i,i+n))for(let m=v;m;m&=m-1)k++; /* dark rows print slower, so send them slower or the printer drops lines */
       await zz((10+50*Math.max(0,k/768-.12)))}
-    await zz(600);if(BT.err)throw Error(BT.err);tip('印好了')}
+    await zz(600);if(BT.err)throw Error(BT.err);tip('印好了');roll();draw()}
   catch(e){if(BT.tx&&!/^(NoBT|SecurityError|NotFoundError)$/.test(e.name)){tip('');ask('沒有印完','<p id="em"></p>',[['知道了']]);$('em').textContent=e.message}else fail(e)}
   finally{BT.busy=false;b.disabled=false;$('pn').textContent='1 張'}};
 
