@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SRM 拍印機</title>
+<meta name="claude:search" content="A phone photo booth that prints to a mini thermal printer. Take a photo, pick a black and white frame with pixel rabbits or load your own PNG frame, then print over Bluetooth or save the picture. Yellow page with a white paper strip preview.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dfe94a,#17202a);--ink:light-dark(#17202a,#f4f6e8);--card:light-dark(#fff,#26323e);--on:light-dark(#17202a,#dfe94a);--onink:light-dark(#dfe94a,#17202a);--red:#e8432c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Noto Sans TC','PingFang TC',sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) 0 calc(96px + env(safe-area-inset-bottom))}
+main{max-width:520px;margin:auto;padding:0 16px}
+button,label.b{font:700 16px/1.2 inherit;font-family:inherit;color:inherit;background:var(--card);border:2px solid var(--ink);border-radius:10px;min-height:44px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation}
+button:focus-visible,label.b:focus-within,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0}
+h1{font-size:22px;font-weight:900;margin:0;line-height:1.1}
+#conn{font-size:14px;gap:8px}#conn i{width:10px;height:10px;border-radius:50%;background:#9aa3ad}#conn.on i{background:#1f9d55}
+.stage{background:var(--ink);border-radius:14px;padding:12px;display:flex;justify-content:center;height:min(50vh,470px);height:min(50dvh,470px)}
+#cv{height:100%;width:auto;max-width:100%;object-fit:contain;background:#fff;touch-action:none;cursor:grab}
+#tip{font-size:14px;margin:6px 0 0;text-align:center;min-height:21px}
+</style>
+<main>
+<header><h1>SRM 拍印機</h1><button id="conn"><i></i><span id="connT">連線印表機</span></button></header>
+<div class="stage"><canvas id="cv" width="384" height="600" role="img" aria-label="列印預覽"></canvas></div>
+<p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
+<style>
+h2{font-size:16px;font-weight:900;margin:12px 0 6px}
+.row{display:flex;gap:10px;overflow-x:auto;padding:3px 16px 8px;margin:0 -16px;scrollbar-width:none}.row::-webkit-scrollbar{display:none}
+.fr{flex:none;width:84px;height:128px;flex-direction:column;padding:6px 4px;gap:5px;font-size:13px;justify-content:space-between}
+.fr canvas{height:88px;max-width:72px;background:#fff}
+[aria-pressed=true]{background:var(--ink);color:var(--onink)}
+.bn{flex:none;width:52px;height:52px;padding:2px;background:#fff;border-radius:10px}.bn img{width:44px;height:44px}
+.bn[aria-pressed=true]{background:#fff;box-shadow:0 0 0 4px var(--red)}
+</style>
+<h2>選框</h2><div class="row" id="frames"></div>
+<div id="bunBox"><h2>選兔子</h2><div class="row" id="buns"></div></div>
+<div id="ownBox" hidden><p style="margin:8px 0">上傳透明背景的 PNG，透明的地方會露出照片。建議寬 384 像素、只用純黑和純白，高度不限。</p><label class="b">選擇框的 PNG<input id="own" type="file" accept="image/png" hidden></label></div>
+<style>
+.adj{background:var(--card);border-radius:14px;padding:12px 14px;margin-top:12px;display:grid;gap:12px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.adj label.s{display:grid;grid-template-columns:4em 1fr;align-items:center;gap:10px;min-height:36px}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+input[type=text]{font:16px inherit;font-family:inherit;width:100%;min-height:44px;border:2px solid var(--ink);border-radius:8px;padding:6px 10px;background:transparent;color:inherit}
+.bar{position:fixed;inset:auto 0 0;background:var(--bg);border-top:2px solid var(--ink);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:2}
+.bar div{max-width:488px;margin:auto;display:grid;grid-template-columns:1fr 1fr 1.7fr;gap:10px}
+.bar button,.bar label{min-height:56px}#print{background:var(--red);color:#fff;border-color:var(--ink);font-size:19px;font-weight:900}
+#print:disabled{opacity:.75}
+dialog{border:3px solid var(--ink);border-radius:16px;background:var(--card);color:var(--ink);padding:18px;width:min(92vw,420px);max-height:86vh;overflow:auto}
+dialog::backdrop{background:#17202acc}dialog h2{margin:0 0 8px;font-size:20px}dialog p{margin:0 0 12px}dialog .g{display:grid;gap:10px}
+#outImg{display:block;margin:0 auto 12px;max-height:52vh;max-width:100%;border:1px solid #999;-webkit-touch-callout:default}
+</style>
+<h2>調整</h2>
+<div class="adj">
+<div class="seg" id="sty"></div>
+<label class="s"><span>亮度</span><input id="bri" type="range" min="-100" max="100" value="0"></label>
+<label class="s"><span>對比</span><input id="con" type="range" min="-60" max="100" value="15"></label>
+<label class="s"><span>縮放</span><input id="zoom" type="range" min="100" max="400" value="100"></label>
+<label class="s" id="txtRow"><span>印一句話</span><input id="txt" type="text" maxlength="24" placeholder="可以留空"></label>
+</div>
+<button id="save" style="width:100%;margin-top:12px">存成圖片</button>
+</main>
+<nav class="bar"><div>
+<label class="b">拍照<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+<label class="b">相簿<input id="lib" type="file" accept="image/*" hidden></label>
+<button id="print">列印</button></div></nav>
+<dialog id="dlg"><h2 id="dT"></h2><div id="dB"></div><div class="g" id="dA"></div></dialog>
+<script>
+{
+const A={"bun": {"rage": "data:image/png;base64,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", "blankness": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAACQAgMAAACaKAorAAAACVBMVEX/AP////8AAACov8UKAAAAAXRSTlMAQObYZgAABIhJREFUeF6tVz2P01gUPbZiCbmKUIwot1rBiJoW09CsxIxWk2jpoNiKnzAF6ampKGY6RpNI6xq0wmh3m/0BiJISbSIIW4yQbPLQfZ/3+T17MohTzCR+N/f7nvsMXBb52Yn6yZ75oJByRT+5L1f4c0+oDwk72Duqsp/nAPKndXbvoTvp09T2mEuPKjQ36PC4hnhJKkPHr2z6fOqaq2OCXaGPcyBfdiSZEMtSv9ATz1TzIep4P7o+if+QPh8wt7umKJy5vW7guzj+UfdWt592LcsFPv246DTWJzeqC5MpImaD9uVNH3bm28OIDoVA0w8wp3E5TVfddO405pd1/EG5cxcMJxPAAQCRh/pCx6v59MICx+Bp+ltKLJthTeRUJOexZEqeyq5HR2o72RBlNCFHcU3ztofrRn1Zvv9b1Fw/mLmc8S2QnsY1rbkuTh+cM33mZSfs45HnlFjGWGWgR93RaWe6xb+R4dwlBfmiK7WyTg14EuYpdbFY2Ea2moJOA2wklzI3CKMp5ECgMTU2QjEyCZLptYmBqbjWlHptYkC7lqCFWIdx7HlCIrrFzVOpKT1TF4rMsEAy1TR0xs0FS2AsT1fM3Olr+SU5UHMOTOyoSWelORHGprlsodyhe5cOaNIsM/WxXNSGG6k7pKQZn80dJZOIiRl42YpeFyTKXaC966UrBdLH5gkRQzbRzmvQPcrTpFiF/qhwDTwh8QZo1pT8tTEswYXW45FqYvEPSl6nFHhhv2fWnantL7oicU2C/JF2Nr23Q6BGrerRKnKNOV6sFqB6lBCLN3wbeZw5bSpgigbJfqYbIIhu436SeTzNNbXS3VZUEP70pMAjY17UG0D8QQ1Y27svbYYU+GKjWNUUGGHltWrABbGlYIT80jPcV12wfUbP+rY0OWM0jbyyKyS6maXQuylQh5soo0cF3TNIaAvg85+hvfG+VqnMlWg/BYPeNC2y27bpZsVhjJ82Fcbvu50p4eVieluSjzI3e2SpIstQmDSZhzooVxpSReWhFGCmxLXQdnZGveRdCgobb1C7GmhMoFpRuM2phSWKkvKn7Rrkx/6tvbhmGTkw5+BY2wmds3PCOraD8yiVSzhNnY3P4fuU6NRQzsVLK2eFFJWpihSl3zfd6Oh0VLYynWEK5DutkKoSfKIv6tXSc/xY/ljl09alK6QgKrrf69mzvRpkvAXG+vR/45QV0qlsRoCmfAcjlEcWnvV8oMChpkF8lybac6aCYe00Ri27yATJjBCUIRU7COdqtoqSqHmiVZibre94UcpaJFPS6zaNFXrgXsoabcB2fTcFcpdVzqKEe025eeuA8fLhMjk0A8wmmGcn2/8KNmPO3DuPWive5dwnp6vxJ76vdt5dyRNSA6VzwUrAhf5SLyzhe5m38l+ptASMHvHpoQyTxxoRUtW4y3aaE9r+7rXwZhJ/e/V8ec3Gh5uLTJUCFwqiCtp3CEzTuerae7qHrrmf7TR3vAb5yQLZwQz5L0Dya8/7HVtVPvz9rBbcF/pnF0snBdsZcD5T51tmreP4HHLnzvkFZld8A0fDEtL1GmTGAAAAAElFTkSuQmCC", "insecurity": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAACQAgMAAACaKAorAAAACVBMVEX/AP////8AAACov8UKAAAAAXRSTlMAQObYZgAABGVJREFUeF61WL9rHEcU/mbZBXGFOZw7SGd3NlKfJgGPiqQxiC10xu6c4jr/B05xf4QCgTSqEtAJcgmkSuFNF1wHEXcpg2TEpvBh2PWNmd9vZndWp0h5CJbbffO9N9/7NSPg2jI60Uvs00i2DVCodB8Ltcg++5BGL5cP5fvMPHuVUsLoh5Ml2O4C2N3Tz0EkEUGmdif+IYrXpmC0hELIiDtKro3k5O2WjgdCzd03XxTrVKjSS/NBVANKSUnu7vKqsAz5pIQiDAZ4CGluPr7ht7q7FJlb8fS90Xpwu4znxHgyLHduEhZF5t04wf9zjl8ushdDsduKzHXp1din21AwFDv26PzHOCpdMjsaXQrYo8nF6WBmYg7RKfE+Mv80MOI8Fbtj9AIFGRHIxcb/pKlyskxwnm5ipEqJkuyGVGwnGmqH4rVb4ZEyWyxW6h6lAfFID1dJNa8UzwqYsUYd7yZt47aX5gnYsfbdKNvd67hU/GBeOaSuS/2xi6U5jpG24umbHq1RhJTJIBQz21JnM7rGOr5TAcwVZwEcArAxsEr3oLJ0qgHGoW2jlEmXxo2rpuaUcbjtWSTpEq8BZZHxWo8zw7lRkr8YKjfpKm3yF11XRulepQvHTN9Ge2glCHDpgyNdAhp9hNBKOk9OpUkpkxpoSOcgSGMUHmmi9XVdESUeDOgV/EBTSpnpW7x06cW56lT6XEOQBHNbGhcB6UrpgWZ6Yresgq3L7lKeFwkS41VRAvtfoi1KVGXo04nu7pXOYBVcgZp0T4JUt/UKNX76TRLxqtVLxPJYeUq6SWOWV3tBYdCw0DnICh86qtRgXJjCqsdB9/RIrGQcrVmfo9SpZQO8tjyvUJqsbpiN0aR4bs3R8XQ45bIEWuWUTnblrPJEFI1smhPGG6BZYloDbF/86hgP+5daqLOuVsGRjs+5erNSpSlOL1S6HcrEMcmjdlcRht6Kihwzxe9fGZ/WM1zIhCb0+ZpwjluhA3H1ucyXcvPUOm6mVjAROoVwJtV7RX8Zaqw0LAA2RykoG7uU+HblzPlXVvIcB0HDSMzZ94G5N+WduWlOWhjHwdezvyOfVDydTVOChkDj02b+FzCbCx175O3dbznWTwxsgic/NWns1gvMnqB8pb9+2D8/m575fYYsGQRR7WLhlYJbGUaPzZpPvqOLEz6FJ/JQKZ76w7sLz2MJc+F1oqs0oa0ilSr/dlOni9QqGvyRJ07fkatk8ccWPIUSmSt09yBdpmMuJQESITwgKt5dKUMeRr1TnLppRPkTI5UFz3PXOq1Ei6pib/xzx//QJ/aunnLMhB10PbHLgMcNmrZzSqbmdmRUlupvkPH+Y2Qi6QaR+uX/QbrdaxIwlae5m+5O3ifZZ884kAe3yn4K8vB4GCqVtgK+CJwKlNaoysnzzRHawYbxzrS6sGdGPtnDWHDljJTm9vBwBU/kMuYkpkDauep/GLah5sENPURajyXTmyMcpHnyYmZYv4z0CdX8C7Gv7m4mHwGt1BAEmjYtgQAAAABJRU5ErkJggg==", "anxiety": "data:image/png;base64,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", "bitterness": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAACQAgMAAACaKAorAAAACVBMVEX/AP////8AAACov8UKAAAAAXRSTlMAQObYZgAABSVJREFUeF6lWD1vG0cQfavsAQIRwFeQdVgKSpPKVeCcDDhVkLAQhZRy4V+RFEyRJn9BRdzFsAWYTWofE1epAyKlegrIpSEE3IUb7Mze3szyjlDkAQTweMOZN2++dgX8TxkJ/aOX8uE+hpTSYuAXVnx/9VH38Mvqg9wNyRBwBU8p/RZfjYaVbqfR4a10PeROiVaSnH8QBa5sf/5z/OTlAZgGJLEUCiQJQCtVranmAAV1+245qJTBxHfm8QBPl/cEHhDLAt/jqWPzAPA2vBgAy4MYf9X3y15LJ0mYiVIC5iAmTbiydCW8uD8GGCfMC/47xFPq6ABPKfw9Ck6wx8DDGCeJBTqAqS6xXwtyiAHI6qdP4a4PUPDCvwtdqcpXWSrKr/5ebVTz9tRT4nwA+O95XwVLMq/KCAmqibWDJg44ZVBYOtWBUyHvAV+oUtv01lM6CsUK6txN32h34jEq/bS3fbpZHpWmEgRJB/FQB8dww0Q6epUg8jJ5HIbRIUs4PtQIQWKBBksne7AB1C1VQWlo+8q0jPpH3HWg6iDwJMFqB7LMAHd9SiOWLI1oKWUzmbyMHrje2R1tiVwlmJ4cJ9ArHV1xmrKiUwufN/RGAC+Wk+gwm23YX3S3E89B8rZJZ627sFRcvczOWWlSbFjLbDt35MaghiGtSeHnhpdxF902NFaoG1N4AjgKKhYGbvw3JVCX9An1klX4KSiF4rJ2A5yN4Za55wjAWigF32Qu99wWzOyYDy/kLtSNfxMLjWkZUe4I8jEneEx23sJYOEumQt4pLS9pcFWmMDQoHExjCp9PxxVF7oiVrIFjwrz9wBMXoyy6+rrivJpZtVmCeCWMXmn3gl4VcVb5n+f/kPqX0R3LI4N6SZVVbUoU78PXrbutT1HjMxEKL4dxFNo4SYuzJVAQhsbCkn5PWqrchKgM8qbwyDgtYrCukJ1TwuDKOTZUJTxYmIKXREcdKa7gSnGE4tzRqvTjgJRn1D2+BVwpcheGGs+ozMK104qT1zIe4iC6O4KCkNL2XLSmlQc6yRPgbIyzDs6zhKfnBVZnwXarM34EWFW+E9w23D6tmOLzCI+Bbxdw7/QOt/9WwI4nYItkHgqgk7fIZhf8GChYq5HC9HfjIx4/T793+tQ0x+5byRM7tsCZHGRRp6vx9cLMkUey5nPcRXxdI6wXmLdkmzGw7k65olvWC7hAg8X2Qsx/2VI3sclrPbLlyt8uPo0w1EZWG+E70jGzrGg7WJFJ4n8dhiaqwetkBTRmZnmiCJHupiVRmqMoUatbaveDIw9plVvfvcOWSIowbmQi031XudVZ1XhiBHKhdFxxcA6VCYurh4LSF05TNTRfBqK7m8HSsdf5+Tq+ESF1H3e0X6qm4iYcSPCPfuLyRF0qh6oKxp4gHrgT2mE9wLfAO/46YVPxZM5CVMY8kbcvpXTZdz4YvCZVogv0zAQ++bM9/Hyjrgka0xchnEbvd6X0Vxe1ujUqpTBE/LoZyt2w9J+fDpFJSZXHmp60sNncl4B2oJ/8Jihslt679jAZHRjJPvA7fKyLN1Hyx1gLuFz1SmrJj6eb51as3x53XLufNck1UGHy/ejPM5W+tuwDT0Gn0dHC3S22ns3l6/5GGC3e+MZjUf/EkJhop97xvnHX/QMDz+aAvQF+8AblYhPTd5ujyH9lb7bIw4ZKgV9cxnXUqLGpc/ceXy+Am2cz7ISh5H6XW1+Td3lyy9WWnhhaTbtFO8575Hg6DVPptbgCDsrpfZS0/Afwg17+KRB0dQAAAABJRU5ErkJggg==", "tenderness": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAACQAgMAAACaKAorAAAACVBMVEX/AP////8AAACov8UKAAAAAXRSTlMAQObYZgAAA7dJREFUeF61WL9v01AQ/l5lSyhLLVQjRiZUhb0TSB6gsyUSxEgHJv4EhmZn7sRAF9SqqVBgREi4Eiz8AVXHjohEaliqSLby0LP9fr/n2g35NsfPd+fv7r47B2gBop45wfmovN44Xr5Ubmy0MKQd8j4QKJa2x4iry6MxOXwl73R2tw/Mq8cLPVLFUm8G5Mfsdn8C+muVt9MwPVwhcC+UwN9nAD6NgI03xnE/T3faxPSlynWZb38kLks95dctH+MPJvJO4jvUgI4xdbBE/wBHjFUVbnefWxwij1scAm1zqE1M1IhcBn6eeklwvh35b2nxx9QhLSXWF5MqPTp2pfY4eWpIy+uSwunJyazhkIBZc+3c2YGPbVZbaYEi9h+V7gQQPhRi0JUCA4oCS0t93Rvob/HUiu6U54WlnimUmAmRXtWdhLC04L8NB/5SkXrDk0CFiloxDQFuShBnHWLN4iu6/mndTRifcvGthp9D7LcK0MyQcctdciVmrIMC7i2LB8UNHRxQJKYYCncbb7nxECTh7cIHFaegnvUokGeRvKhgdss8HROrgwwyo4iykCKdTpPx0pOxYPBDIr1nBXDG7bBB42IcCG2pXkNlligVisWup1hzRyLQIM+oWVLaoaCylZhsGoHPQVhh8rw4iy5ANEmCIjJqRbNUoAgQp3NQfXTWh/bK92J5K4AsOatej+xojFetmRAQipwgqLN3aZfKVpQhS8YIc+DJlSLUWkw/ALazpubrqZT83Zxixlp4guyZqvjcEiuzXJkX39Wy5S3df1QTF6aYcivP66Xcque800Twd7AbPHCxX4RJvbgD4YWZYBFcnIj9gg8Xq8aZ9JhOxaG9uklk/skuP9xtKC5CY9Uhg7oGFKVbKp8gFZbdhqIix/39WoFLDJWvKZ2C1NRduzIVkFQOG71Ve+9+YrOsKfI0euFPcFG1JdVZV2O6Pshp3SbftMysR5/UWS2ndPdPkgbezMCjMB2G3qKrkUQha3MdqqUPmVxW6deGlspodmos//Z4nc/mVExqX43nrFXIDVPKifXkjsH5ybEed5XiM4SKENhkxuXO1PRJsoi5KWNKaQtVf5RX2xcZtPo3xByWEpe1IdDsnpof7YmFiEUPyiYzvml5MFewGo60MBnNt70xMRbJjiTebam9Oxu3KBV7YpRwWLq21PUW7jzQLC0POvWdGJq+wBki+feM8+0usZc07U9sW7s7wgL0WgtOp+CikpN4qL+AwVM4vF9OQ31C6ofksGxwV+NcHVFt8Q9EJN97L0uJSAAAAABJRU5ErkJggg=="}, "qr": ["11111110101000101011101111111", "10000010111010001000101000001", "10111010000111001010101011101", "10111010100011100101001011101", "10111010001001111001101011101", "10000010000101101111101000001", "11111110101010101010101111111", "00000000101100010110000000000", "10110111000100101110001001011", "00011000000110001111111110001", "00100010011110100110001110110", "00110001101001111011011110001", "11000010100101110110000001100", "00000000110011111001001100111", "11100111001100100111010110111", "10001101001000010001011110010", "01101110001001100010010011010", "00110100111100010010110101110", "10010110101111110110110100100", "00110001011010010111011000100", "01001011111011000111111111100", "00000000111100001000100011111", "11111110110010100011101011010", "10000010111101000010100011011", "10111010001110011100111110111", "10111010101101111101110011001", "10111010110100100011010100101", "10000010000111011000100101010", "11111110110010100011100001010"]};
+const W=384,$=i=>document.getElementById(i),cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
+const PX="'DotGothic16','Noto Sans TC',monospace";
+const BUNS=[['blankness','空白'],['insecurity','不安'],['anxiety','焦慮'],['tenderness','溫柔'],['bitterness','苦澀'],['rage','憤怒']];
+const S={frame:'peek',bun:'blankness',sty:'dot',bri:0,con:15,txt:''};
+const KEY='srm-photo-print-v1';
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const B={};let photo=null,ownImg=null,view={z:1,x:0,y:0};
+
+/* ---- drawing helpers: black and white only ---- */
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const box=(c,x,y,w,h,f='#000')=>{c.fillStyle=f;c.fillRect(x,y,w,h)};
+const line=(c,x,y,w,h,t)=>{box(c,x,y,w,t);box(c,x,y+h-t,w,t);box(c,x,y,t,h);box(c,x+w-t,y,t,h)};
+const text=(c,s,x,y,z=32,al='center',f='#000')=>{c.font=z+'px '+PX;c.textAlign=al;c.textBaseline='middle';c.fillStyle=f;c.fillText(s,x,y)};
+const fit=(c,s,max,z)=>{do{c.font=z+'px '+PX;if(c.measureText(s).width<=max)break;z-=2}while(z>16);return z};
+const bun=(c,k,x,y,s=1,flip)=>{c.save();c.imageSmoothingEnabled=false;c.translate(x+(flip?144*s:0),y);c.scale(flip?-s:s,s);c.drawImage(B[k],0,0);c.restore()};
+const dash=(c,y)=>{for(let x=0;x<W;x+=16)box(c,x,y,10,3)};
+const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
+const qr=(c,x,y,m)=>A.qr.forEach((r,j)=>[...r].forEach((v,i)=>{if(v==='1')box(c,x+i*m,y+j*m,m,m)}));
+const say=(c,y,z=28)=>{if(S.txt)text(c,S.txt,W/2,y,fit(c,S.txt,340,z))};
+
+/* ---- frames: h = paper length, p = photo window [x,y,w,h] ---- */
+const FR=[
+{id:'peek',n:'探頭',b:1,h:()=>S.txt?660:612,p:[14,14,356,500],draw(c){
+  line(c,4,4,376,520,10);bun(c,S.bun,106,300,2);
+  box(c,0,524,W,88,'#fff');box(c,4,514,376,10);
+  text(c,'THE SRM SPORTS CLUB',W/2,552,32);text(c,today(),W/2,586,24);say(c,630)}},
+{id:'receipt',n:'收據',b:1,h:()=>S.txt?1010:966,p:[16,222,352,352],draw(c){
+  bun(c,S.bun,120,0);text(c,'THE SRM SPORTS CLUB',W/2,164,32);text(c,today(),W/2,194,24);dash(c,212);dash(c,582);
+  [['PHOTO','1'],['RABBIT','1'],['CHANGE OF MIND','0']].forEach((r,i)=>{text(c,r[0],20,610+i*30,24,'left');text(c,r[1],364,610+i*30,24,'right')});
+  dash(c,692);text(c,'TOTAL',20,722,32,'left');text(c,'NO REFUND',364,722,32,'right');dash(c,744);
+  let y=S.txt?(say(c,772),796):760;
+  qr(c,(W-A.qr.length*5)/2,y,5);text(c,'@sweetrabbitman',W/2,y+168,24);text(c,'SOME ROMANTIC MOMENT',W/2,y+194,24)}},
+{id:'crew',n:'全員',h:()=>S.txt?640:592,p:[8,112,368,326],draw(c){
+  line(c,2,106,380,338,6);
+  [[0,-6],[1,120],[2,246]].forEach(([i,x])=>bun(c,BUNS[i][0],x,0));
+  [[3,-6],[4,120],[5,246]].forEach(([i,x])=>bun(c,BUNS[i][0],x,404));
+  text(c,'THE SRM SPORTS CLUB',W/2,572,32);say(c,612)}},
+{id:'court',n:'球場',b:1,h:()=>S.txt?664:616,p:[34,34,316,436],draw(c){
+  line(c,0,0,384,504,6);line(c,26,26,332,452,8);
+  box(c,188,0,8,26);box(c,188,478,8,26);box(c,0,248,26,8);box(c,358,248,26,8);
+  box(c,0,504,384,112);text(c,'SRM',24,540,32,'left','#fff');text(c,'40',226,540,32,'right','#fff');
+  text(c,'YOU',24,584,32,'left','#fff');text(c,'40',226,584,32,'right','#fff');box(c,24,561,202,3,'#fff');
+  bun(c,S.bun,240,464);say(c,638)}},
+{id:'stamp',n:'郵票',b:1,h:()=>S.txt?600:552,p:[40,40,304,380],draw(c){
+  const H=552;c.fillStyle='#000';
+  const hole=(x,y)=>{c.beginPath();c.arc(x,y,9,0,7);c.fill()};
+  c.save();c.beginPath();c.rect(0,0,W,H);c.rect(12,12,W-24,H-24);c.fill('evenodd');
+  for(let x=12;x<=372;x+=30){hole(x,12);hole(x,H-12)}for(let y=12;y<=H-12;y+=31){hole(12,y);hole(W-12,y)}c.restore();
+  line(c,34,34,316,392,6);bun(c,S.bun,214,346);
+  text(c,'SRM',40,462,56,'left');text(c,'POST',40,502,28,'left');say(c,576)}},
+{id:'film',n:'底片',h:()=>S.txt?620:572,p:[48,30,288,512],draw(c){
+  box(c,0,0,48,572);box(c,336,0,48,572);box(c,48,0,288,30);box(c,48,542,288,30);
+  for(let y=14;y<560;y+=40){box(c,13,y,22,24,'#fff');box(c,349,y,22,24,'#fff')}
+  text(c,'SRM 400',56,15,20,'left','#fff');text(c,today().slice(0,10),328,557,20,'right','#fff');say(c,596)}},
+{id:'plain',n:'白邊',h:()=>S.txt?512:464,p:[12,12,360,400],draw(c){
+  line(c,8,8,368,408,4);text(c,'SRM',12,442,32,'left');text(c,today(),372,442,24,'right');say(c,486)}},
+{id:'own',n:'自己的框',h:()=>ownImg?ownImg.height:480,p:null,draw(c){
+  if(ownImg)c.drawImage(ownImg,0,0);else{line(c,0,0,384,480,20);box(c,60,200,264,80,'#fff');text(c,'YOUR FRAME',W/2,240,40)}}}
+];
+const cur=()=>FR.find(f=>f.id===S.frame)||FR[0];
+
+/* sample picture until a photo is taken */
+const demo=(()=>{const c=mk(600,800),g=c.getContext('2d');box(g,0,0,600,800,'#cfcfcf');box(g,0,430,600,370,'#8a8a8a');
+g.fillStyle='#fff';g.beginPath();g.moveTo(230,430);g.lineTo(244,430);g.lineTo(130,800);g.lineTo(90,800);g.fill();
+box(g,0,395,600,40,'#4a4a4a');for(let x=0;x<600;x+=24)box(g,x,340,3,90,'#666');box(g,0,334,600,12,'#fff');
+g.fillStyle='#777';g.beginPath();g.ellipse(330,560,70,16,0,0,7);g.fill();g.fillStyle='#f3f3f3';g.beginPath();g.arc(330,250,84,0,7);g.fill();
+g.strokeStyle='#777';g.lineWidth=9;g.beginPath();g.arc(240,190,95,-.35,1.25);g.stroke();g.beginPath();g.arc(420,310,95,2.8,4.4);g.stroke();return c})();
+
+function tone(w,h){
+  const src=photo||demo,c=mk(w,h),g=c.getContext('2d',{willReadFrequently:true});
+  const k=Math.max(w/src.width,h/src.height)*view.z,dw=src.width*k,dh=src.height*k;
+  const mx=(dw-w)/2,my=(dh-h)/2;view.x=Math.max(-mx/w,Math.min(mx/w,view.x));view.y=Math.max(-my/h,Math.min(my/h,view.y));
+  g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(src,-mx+view.x*w,-my+view.y*h,dw,dh);
+  const d=g.getImageData(0,0,w,h).data,n=w*h,L=new Float32Array(n),H=new Uint32Array(256);
+  for(let i=0;i<n;i++){const v=d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;L[i]=v;H[v|0]++}
+  let lo=0,hi=255,a=0;for(;lo<100;lo++){a+=H[lo];if(a>n*.01)break}a=0;for(;hi>155;hi--){a+=H[hi];if(a>n*.01)break}
+  const con=1+S.con/100;
+  for(let i=0;i<n;i++){let v=Math.max(0,Math.min(1,(L[i]-lo)/(hi-lo)));v=Math.pow(v,.75);L[i]=((v-.5)*con+.5)*255+S.bri}
+  const o=new Uint8Array(n);
+  if(S.sty==='half'){const r=Math.PI/5;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const t=(Math.cos((x+y)*r*.7071)+Math.cos((x-y)*r*.7071))/4+.5;o[y*w+x]=L[y*w+x]<t*235+10?1:0}}
+  else if(S.sty==='hard')for(let i=0;i<n;i++)o[i]=L[i]<128?1:0;
+  else for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,b=L[i]<128,e=(L[i]-(b?0:255))/8;o[i]=b?1:0;
+    if(x+1<w)L[i+1]+=e;if(x+2<w)L[i+2]+=e;if(y+1<h){if(x)L[i+w-1]+=e;L[i+w]+=e;if(x+1<w)L[i+w+1]+=e}if(y+2<h)L[i+2*w]+=e}
+  return o}
+let win=[0,0,W,480];
+function render(f,c){
+  const h=f.h();c.canvas.width=W;c.canvas.height=h;box(c,0,0,W,h,'#fff');
+  const p=f.p||(ownImg?ownImg.win:[20,20,344,440]);
+  const o=tone(p[2],p[3]),im=c.createImageData(p[2],p[3]);
+  for(let i=0;i<o.length;i++){const v=o[i]?0:255;im.data.set([v,v,v,255],i*4)}
+  c.putImageData(im,p[0],p[1]);f.draw(c);
+  const all=c.getImageData(0,0,W,h),d=all.data;for(let i=0;i<d.length;i+=4){const v=d[i]*.3+d[i+1]*.59+d[i+2]*.11<140?0:255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}
+  c.putImageData(all,0,0);return p}
+let q=0,tq=0;
+function draw(th=1){cancelAnimationFrame(q);q=requestAnimationFrame(()=>{win=render(cur(),cx)});if(th){clearTimeout(tq);tq=setTimeout(thumbs,250)}}
+function thumbs(){const c=mk(1,1).getContext('2d',{willReadFrequently:true});for(const f of FR){render(f,c);const t=document.querySelector(`[data-f=${f.id}] canvas`),g=t.getContext('2d');t.height=176;t.width=Math.round(176*W/c.canvas.height);g.imageSmoothingQuality='high';g.drawImage(c.canvas,0,0,t.width,t.height)}render(cur(),cx)}
+
+/* ---- controls ---- */
+$('frames').innerHTML=FR.map(f=>`<button class="fr" data-f="${f.id}"><canvas></canvas><span>${f.n}</span></button>`).join('');
+$('buns').innerHTML=BUNS.map(([k,n])=>`<button class="bn" data-b="${k}" aria-label="${n}"><img src="${A.bun[k]}" alt=""></button>`).join('');
+$('sty').innerHTML=[['dot','細點'],['half','網點'],['hard','黑白塊']].map(([k,n])=>`<button data-s="${k}">${n}</button>`).join('');
+function sync(){for(const [a,k] of [['f','frame'],['b','bun'],['s','sty']])document.querySelectorAll(`[data-${a}]`).forEach(e=>e.setAttribute('aria-pressed',e.dataset[a]===S[k]));
+  $('bunBox').hidden=!cur().b;$('ownBox').hidden=S.frame!=='own';$('txtRow').hidden=S.frame==='own'}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-f],[data-b],[data-s]');if(!t)return;const d=t.dataset;
+  if(d.f)S.frame=d.f;if(d.b)S.bun=d.b;if(d.s)S.sty=d.s;keep();sync();draw(!d.f)});
+for(const k of ['bri','con','txt']){$(k).value=S[k];$(k).addEventListener('input',e=>{S[k]=k==='txt'?e.target.value:+e.target.value;keep();draw()})}
+$('zoom').addEventListener('input',e=>{view.z=e.target.value/100;draw()});
+const load=u=>new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=j;i.src=u});
+async function pick(e){const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);
+  try{const i=await load(u),k=Math.min(1,1400/Math.max(i.naturalWidth,i.naturalHeight)),c=mk(Math.round(i.naturalWidth*k),Math.round(i.naturalHeight*k));c.getContext('2d').drawImage(i,0,0,c.width,c.height);
+    photo=c;view={z:1,x:0,y:0};$('zoom').value=100;tip('拖動照片可以調整位置，兩指可以縮放');draw();scrollTo({top:0})}catch(x){tip('這張照片打不開，換一張試試')}finally{URL.revokeObjectURL(u)}}
+$('cam').addEventListener('change',pick);$('lib').addEventListener('change',pick);
+const tip=s=>$('tip').textContent=s;
+function useOwn(i){const h=Math.min(3000,Math.round(i.naturalHeight*W/i.naturalWidth)),c=mk(W,h),g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=i.naturalWidth!==W;g.drawImage(i,0,0,W,h);
+  const d=g.getImageData(0,0,W,h).data;let a=W,b=h,r=-1,t=-1;for(let y=0;y<h;y++)for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]<128){a=Math.min(a,x);b=Math.min(b,y);r=Math.max(r,x);t=Math.max(t,y)}
+  if(r<0||r-a<20||t-b<20)return false;c.win=[a,b,r-a+1,t-b+1];ownImg=c;return true}
+$('own').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);
+  try{const i=await load(u);if(!useOwn(i)){tip('這張 PNG 沒有透明的地方，照片會看不到');return}try{localStorage.setItem(KEY+'-own',ownImg.toDataURL())}catch(x){}tip('框換好了');draw()}catch(x){tip('這個檔案打不開')}finally{URL.revokeObjectURL(u)}});
+/* drag and pinch */
+const pt=new Map;let pd=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);pd=0});
+cv.addEventListener('pointermove',e=>{const l=pt.get(e.pointerId);if(!l)return;const k=cv.height/cv.clientHeight;
+  if(pt.size===1){view.x+=(e.clientX-l[0])*k/win[2];view.y+=(e.clientY-l[1])*k/win[3]}
+  pt.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pt.size===2){const [a,b]=[...pt.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd){view.z=Math.max(1,Math.min(4,view.z*n/pd));$('zoom').value=view.z*100}pd=n}
+  draw()});
+for(const v of ['pointerup','pointercancel'])cv.addEventListener(v,e=>{pt.delete(e.pointerId);pd=0});
+
+/* ---- printer: MX06-family protocol (C15). Protocol notes from toy-cam-pro and cataclysm, both MIT ---- */
+const BT={dev:null,tx:null,paused:false,err:null,busy:false,v5x:false};
+const crc=p=>{let c=0;for(const v of p){c^=v;for(let i=0;i<8;i++)c=c&128?(c<<1^7)&255:c<<1}return c};
+const pk=(cmd,p)=>[0x51,0x78,cmd,0,p.length&255,p.length>>8,...p,crc(p),0xff];
+function job(d,h){
+  const o=[],add=(c,...p)=>o.push(...pk(c,p));
+  add(0xf2,1,180);add(0xa3,0);add(0xa4,0x33);add(0xa6,0xaa,0x55,0x17,0x38,0x44,0x5f,0x5f,0x5f,0x44,0x38,0x2c);add(0xaf,0x10,0x27);add(0xbe,0);add(0xbd,10);
+  for(let y=0;y<h+40;y++){const r=new Array(48).fill(0);if(y<h)for(let x=0;x<W;x++)if(d[(y*W+x)*4]<128)r[x>>3]|=1<<(x&7);add(0xa2,...r)}
+  add(0xbd,0x19);add(0xa1,0x30,0);add(0xa6,0xaa,0x55,0x17,0,0,0,0,0,0,0,0x17);add(0xa3,0);return new Uint8Array(o)}
+const zz=m=>new Promise(r=>setTimeout(r,m));
+function note(e){const v=e.target.value,b=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
+  for(let i=0;i+6<b.length;i++){if(b[i]===0x22&&b[i+1]===0x21)BT.v5x=true;if(b[i]!==0x51||b[i+1]!==0x78)continue;const c=b[i+2],p=b[i+6];
+    if(c===0xae)BT.paused=p===0x10;if(c===0xa3)BT.err={1:'沒有紙了，或紙沒裝好',9:'沒有紙了，或紙沒裝好',4:'印表機太熱，休息一下再印',8:'印表機快沒電了'}[p]||null}}
+async function put(b){const t=BT.tx;if(!t)throw Error('印表機斷線了');if(t.properties.writeWithoutResponse&&t.writeValueWithoutResponse)await t.writeValueWithoutResponse(b);else if(t.writeValueWithResponse)await t.writeValueWithResponse(b);else await t.writeValue(b)}
+function mark(on){$('conn').classList.toggle('on',on);$('connT').textContent=on?(BT.dev?.name||'已連線'):'連線印表機'}
+async function open(all){
+  if(!navigator.bluetooth)throw Object.assign(Error(),{name:'NoBT'});
+  const SV=[0xae30,0xaf30];
+  if(!BT.dev||all){BT.dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:SV}:{filters:[...SV.map(s=>({services:[s]})),...['MX','C15','Mini','MINI','GB','GT','YT'].map(namePrefix=>({namePrefix}))],optionalServices:SV});
+    BT.dev.addEventListener('gattserverdisconnected',()=>{BT.tx=null;BT.paused=false;mark(false)})}
+  tip('連線中…');const g=await BT.dev.gatt.connect();let s;try{s=await g.getPrimaryService(SV[0])}catch(e){s=await g.getPrimaryService(SV[1])}
+  const tx=await s.getCharacteristic(0xae01),rx=await s.getCharacteristic(0xae02);rx.addEventListener('characteristicvaluechanged',note);await rx.startNotifications();
+  BT.tx=tx;BT.err=null;await put(new Uint8Array(pk(0xa3,[0])));await zz(300);mark(true);tip('已連上 '+(BT.dev.name||'印表機'))}
+function fail(e){
+  if(e.name==='NoBT'||e.name==='SecurityError')return noBT();
+  if(e.name==='NotFoundError'||/cancel/i.test(e.message||'')){return ask('沒有選到印表機','<p>確認印表機已開機，而且 FunPrint 已完全關掉，它一次只能連一台。</p>',[['顯示所有藍牙裝置',()=>open(true).catch(fail)],['關閉']])}
+  BT.dev=null;BT.tx=null;mark(false);tip('');ask('連不上印表機','<p>關掉印表機再開一次，並完全關掉 FunPrint，然後重試。</p><p id="em"></p>',[['再試一次',()=>open().catch(fail)],['改存成圖片',savePic],['關閉']]);$('em').textContent='錯誤訊息：'+(e.message||e.name)}
+function noBT(){const own=!/claude/.test(location.hostname);ask('這裡連不到藍牙',`<p>iPhone 要用免費的 <b>Bluefy</b> 瀏覽器打開${own?'這個網址':'正式版網址'}，才能直接列印。</p><p>也可以先存成圖片，再用 FunPrint 印。</p>`,[['存成圖片',savePic],...(own?[['複製網址',()=>navigator.clipboard.writeText(location.href).then(()=>tip('網址已複製'),()=>tip('複製失敗，請手動複製網址'))]]:[]),['關閉']])}
+function ask(t,b,acts){$('dT').textContent=t;$('dB').innerHTML=b;$('dA').replaceChildren(...acts.map(([n,f])=>{const x=document.createElement('button');x.textContent=n;x.onclick=()=>{$('dlg').close();f&&f()};return x}));if(!$('dlg').open)$('dlg').showModal()}
+function savePic(){render(cur(),cx);ask('長按圖片就能儲存','<img id="outImg" alt="要列印的圖片">',[['關閉']]);$('outImg').src=cv.toDataURL('image/png')}
+$('save').onclick=savePic;
+$('conn').onclick=()=>{if(BT.tx)ask('已連上印表機','',[['中斷連線',()=>BT.dev.gatt.disconnect()],['關閉']]);else open().catch(fail)};
+$('print').onclick=async()=>{if(BT.busy)return;BT.busy=true;const b=$('print');b.disabled=true;
+  try{if(!BT.tx)await open();if(BT.v5x)throw Error('這台 C15 用的是另一種晶片，請把這句話截圖給 Claude');BT.err=null;BT.paused=false;
+    render(cur(),cx);const h=cv.height,data=job(cx.getImageData(0,0,W,h).data,h),n=112;
+    for(let i=0;i<data.length;i+=n){for(let t=0;BT.paused;t+=30){if(t>20000)throw Error('印表機沒有回應');if(!BT.tx)throw Error('印表機斷線了');await zz(30)}
+      if(BT.err)throw Error(BT.err);await put(data.subarray(i,i+n));if(i%(n*20)===0)b.textContent=Math.round(i/data.length*100)+'%';await zz(8)}
+    await zz(600);if(BT.err)throw Error(BT.err);tip('印好了')}
+  catch(e){if(BT.tx&&!/^(NoBT|SecurityError|NotFoundError)$/.test(e.name)){tip('');ask('沒有印完','<p id="em"></p>',[['知道了']]);$('em').textContent=e.message}else fail(e)}
+  finally{BT.busy=false;b.disabled=false;b.textContent='列印'}};
+
+(async()=>{for(const [k] of BUNS)B[k]=await load(A.bun[k]);
+  try{const o=localStorage.getItem(KEY+'-own');if(o)useOwn(await load(o))}catch(e){}
+  sync();draw();try{await document.fonts.load('32px DotGothic16','SRM0');draw()}catch(e){}})();
+}
+</script></body></html>
