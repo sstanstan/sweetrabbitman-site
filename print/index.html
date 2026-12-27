@@ -30,7 +30,7 @@ header #tip{line-height:20px;margin:3px 0 7px;min-height:20px}
 #frames button{min-height:48px;border:0;justify-content:space-between;font-size:18px}
 </style>
 <main>
-<header><h1>SWEET RABBIT MAN X FOMO COFFEE</h1><p>SWEETS FOR MORE<small> v14</small></p><p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
+<header><h1>SWEET RABBIT MAN X FOMO COFFEE</h1><p>SWEETS FOR MORE<small> v15</small></p><p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
 <button id="conn"><span id="connN">印表機</span><span id="connT">按這裡連線</span></button></header>
 <style>
 #adj{display:flex;flex-direction:column;justify-content:space-between;gap:6px}
@@ -71,6 +71,15 @@ dialog::backdrop{background:#111b}dialog h2{margin:0 0 10px;font-size:24px;font-
 <button id="adjB" aria-pressed="false">調整</button></div>
 <button id="print"><span>列印</span><span id="pn">1 張</span></button></nav>
 </main>
+<style>
+#camD{width:min(92vw,480px)}
+#camV{display:block;margin:0 auto 12px;max-width:100%;max-height:58vh;object-fit:cover;background:#111;transform:scaleX(-1)}
+.fd{position:relative}#cnt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:160px;line-height:1;color:#fff;-webkit-text-stroke:3px #111;paint-order:stroke;pointer-events:none}
+#shot{background:var(--red);color:#fff;border-color:var(--red);min-height:60px;font-size:24px}
+#camD .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+</style>
+<dialog id="camD" aria-label="拍照"><div class="fd"><video id="camV" autoplay playsinline muted></video><div id="cnt" aria-live="assertive"></div></div>
+<div class="g"><button id="shot">拍照</button><div class="two"><button id="shot3">倒數 3 秒</button><button id="camN" hidden>換鏡頭</button><button id="camX">關閉</button></div></div></dialog>
 <dialog id="dlg"><h2 id="dT"></h2><div id="dB"></div><div class="g" id="dA"></div></dialog>
 <script>
 {
@@ -164,9 +173,28 @@ $('zoom').addEventListener('input',e=>{view.z=e.target.value/100;draw()});
 const load=u=>new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=j;i.src=u});
 let old=null;const clrSync=()=>{$('clr').style.visibility=photo||old?'visible':'hidden';$('clr').textContent=photo?'清除照片':'復原照片'};
 $('clr').onclick=()=>{if(photo){old={photo,view:{...view}};photo=null;view={z:1,x:0,y:0};tip('照片清掉了，按「拍照」再拍一張')}else if(old){photo=old.photo;view=old.view;old=null;tip('照片回來了')}$('zoom').value=view.z*100;clrSync();draw()};
+/* phones and tablets open their own camera app; a Mac or PC has none, so the page shows its webcam */
+const desk=!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
+function use(c){photo=c;old=null;roll();clrSync();view={z:1,x:0,y:0};$('zoom').value=100;tip(desk?'按住照片可以移動，縮放在「調整」裡':'用手指移動照片，兩指縮放');draw();scrollTo({top:0})}
+const CAM={s:null,id:'',run:0};
+const camOff=()=>{CAM.run++;CAM.s&&CAM.s.getTracks().forEach(t=>t.stop());CAM.s=null;$('camV').srcObject=null;$('cnt').textContent=''};
+async function camOn(){camOff();const me=CAM.run;
+  try{if(!navigator.mediaDevices?.getUserMedia)throw Object.assign(Error(),{name:'NoCam'});
+    const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:1920},height:{ideal:1080},...(CAM.id?{deviceId:{exact:CAM.id}}:{})}});
+    if(me!==CAM.run){st.getTracks().forEach(t=>t.stop());return}
+    CAM.s=st;$('camV').srcObject=st;const p=cur().p;$('camV').style.aspectRatio=p[2]+'/'+p[3];if(!$('camD').open)$('camD').showModal();$('shot').focus();
+    CAM.id=st.getVideoTracks()[0].getSettings().deviceId||'';CAM.all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId);$('camN').hidden=CAM.all.length<2}
+  catch(e){if(me!==CAM.run)return;if($('camD').open)$('camD').close();camOff();CAM.id='';
+    ask('打不開鏡頭',e.name==='NotAllowedError'?'<p>瀏覽器沒有使用鏡頭的權限。按網址列左邊的圖示，把相機改成允許。</p><p>還是不行的話，到 Mac 的「系統設定 → 隱私權與安全性 → 相機」打開這個瀏覽器，再重開。</p>':e.name==='NotReadableError'?'<p>鏡頭可能正被別的程式使用，先關掉視訊軟體再試。</p>':'<p>找不到可以用的鏡頭。</p>',[['再試一次',camOn],['改選照片',()=>$('lib').click()],['關閉']])}}
+function shoot(){const v=$('camV');if(!v.videoWidth)return;const k=Math.min(1,1400/Math.max(v.videoWidth,v.videoHeight)),c=mk(Math.round(v.videoWidth*k),Math.round(v.videoHeight*k));
+  c.getContext('2d').drawImage(v,0,0,c.width,c.height);$('camD').close();use(c)} /* the preview is mirrored, the photo is not, so words read correctly */
+$('cam').addEventListener('click',e=>{if(desk){e.preventDefault();camOn()}});
+$('camD').addEventListener('close',camOff);$('camX').onclick=()=>$('camD').close();$('shot').onclick=shoot;
+$('camN').onclick=()=>{const i=CAM.all.findIndex(d=>d.deviceId===CAM.id);CAM.id=CAM.all[(i+1)%CAM.all.length].deviceId;camOn()};
+$('shot3').onclick=async()=>{if($('cnt').textContent)return;const me=CAM.run;for(const n of [3,2,1]){$('cnt').textContent=n;await new Promise(f=>setTimeout(f,1000));if(me!==CAM.run)return}$('cnt').textContent='';shoot()};
 async function pick(e){const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);
   try{const i=await load(u),k=Math.min(1,1400/Math.max(i.naturalWidth,i.naturalHeight)),c=mk(Math.round(i.naturalWidth*k),Math.round(i.naturalHeight*k));c.getContext('2d').drawImage(i,0,0,c.width,c.height);
-    photo=c;old=null;roll();clrSync();view={z:1,x:0,y:0};$('zoom').value=100;tip('用手指移動照片，兩指縮放');draw();scrollTo({top:0})}catch(x){tip('這張照片打不開，換一張試試')}finally{URL.revokeObjectURL(u)}}
+    use(c)}catch(x){tip('這張照片打不開，換一張試試')}finally{URL.revokeObjectURL(u)}}
 $('cam').addEventListener('change',pick);$('lib').addEventListener('change',pick);
 const tip=s=>$('tip').textContent=s;
 /* drag and pinch */
@@ -228,9 +256,9 @@ function fail(e){
   log('錯誤 '+(e.name||'')+' '+(e.message||e));const none=!BT.dev;
   try{BT.dev&&BT.dev.gatt.disconnect()}catch(x){}BT.dev=null;BT.tx=null;mark(false);tip('');
   ask(none?'沒有選到印表機':'連不上印表機',(none?'<p>確認印表機已開機。清單裡沒有出現的話，把印表機關機再開，或按「顯示所有藍牙裝置」。</p>':'<p>把印表機關機再開，然後重試。</p>')+'<p id="em" style="font-size:13px;overflow-wrap:anywhere"></p>',[['顯示所有藍牙裝置',()=>open(true).catch(fail)],['再試一次',()=>open().catch(fail)],['改存成圖片',savePic],['關閉']]);$('em').textContent=diag()}
-function noBT(){const own=!/claude/.test(location.hostname);ask('這裡連不到藍牙',`<p>iPhone 要用免費的 <b>Bluefy</b> 瀏覽器打開${own?'這個網址':'正式版網址'}，才能直接列印。</p><p>也可以先存成圖片，再用 FunPrint 印。</p>`,[['存成圖片',savePic],...(own?[['複製網址',()=>navigator.clipboard.writeText(location.href).then(()=>tip('網址已複製'),()=>tip('複製失敗，請手動複製網址'))]]:[]),['關閉']])}
+function noBT(){const own=!/claude/.test(location.hostname);ask('這裡連不到藍牙',`<p>iPhone 要用免費的 <b>Bluefy</b> 瀏覽器，Mac 要用 <b>Chrome</b>，打開${own?'這個網址':'正式版網址'}，才能直接列印。</p><p>也可以先存成圖片，再用 FunPrint 印。</p>`,[['存成圖片',savePic],...(own?[['複製網址',()=>navigator.clipboard.writeText(location.href).then(()=>tip('網址已複製'),()=>tip('複製失敗，請手動複製網址'))]]:[]),['關閉']])}
 function ask(t,b,acts){$('dT').textContent=t;$('dB').innerHTML=b;$('dA').replaceChildren(...acts.map(([n,f])=>{const x=document.createElement('button');x.textContent=n;x.onclick=()=>{$('dlg').close();f&&f()};return x}));if(!$('dlg').open)$('dlg').showModal()}
-function savePic(){render(cur(),cx);ask('長按圖片就能儲存','<img id="outImg" alt="要列印的圖片">',[['關閉']]);$('outImg').src=cv.toDataURL('image/png')}
+function savePic(){render(cur(),cx);ask(desk?'在圖片上按右鍵就能儲存':'長按圖片就能儲存','<img id="outImg" alt="要列印的圖片">',[['關閉']]);$('outImg').src=cv.toDataURL('image/png')}
 $('save').onclick=savePic;$('roll').onclick=()=>{roll();draw()};
 $('conn').onclick=()=>{if(BT.tx)ask('已連上印表機','',[['中斷連線',()=>BT.dev.gatt.disconnect()],['關閉']]);else open().catch(fail)};
 $('print').onclick=async()=>{if(BT.busy)return;BT.busy=true;const b=$('print');b.disabled=true;
