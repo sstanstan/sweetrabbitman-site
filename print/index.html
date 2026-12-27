@@ -32,7 +32,7 @@ header #tip{line-height:20px;margin:3px 0 7px;min-height:20px}
 #frames button{min-height:44px;border:0;justify-content:space-between;font-size:18px}
 </style>
 <main>
-<header><h1>SWEET RABBIT MAN X FOMO COFFEE</h1><p>SWEETS FOR MORE<small> v22</small></p><p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
+<header><h1>SWEET RABBIT MAN X FOMO COFFEE</h1><p>SWEETS FOR MORE<small> v23</small></p><p id="tip" aria-live="polite">示意圖，按「拍照」換成你的</p>
 <button id="conn"><span id="connN">印表機</span><span id="connT">按這裡連線</span></button></header>
 <style>
 #adj{display:flex;flex-direction:column;justify-content:space-between;gap:6px}
@@ -41,7 +41,9 @@ header #tip{line-height:20px;margin:3px 0 7px;min-height:20px}
 input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:32px;margin:0;background:linear-gradient(var(--ink),var(--ink)) center/100% 3px no-repeat;border-radius:0}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:30px;background:var(--red);border:2px solid var(--ink);border-radius:0}
 .mid{border-top:3px dashed var(--ink);margin:8px 0 4px;padding:10px 0 4px}
-#frames{position:relative}#frames img{position:absolute;left:0;bottom:0;width:100%;height:calc(100% - 230px);object-fit:contain;object-position:bottom}
+#frames{position:relative}/* the rabbit sits just above the buttons, a little wider than its column */
+.top:has(>#frames:not([hidden])){flex:1}
+#frames img{position:absolute;left:-9px;bottom:8px;width:calc(100% + 14px);height:calc(100% - 238px);object-fit:contain;object-position:bottom}
 input[type=text]{font:inherit;width:100%;min-height:46px;border:2px solid var(--ink);border-radius:0;padding:4px 10px;background:#fff;color:inherit;-webkit-appearance:none}
 #more{display:grid;gap:8px}
 </style>
